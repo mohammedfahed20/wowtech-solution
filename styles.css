@@ -481,7 +481,8 @@ a,button,summary{touch-action:manipulation;-webkit-tap-highlight-color:rgba(61,1
 @media(max-width:800px){
   .site-intro{display:none}
   .language-switch a{display:inline-flex;min-width:38px;min-height:38px;justify-content:center;align-items:center}
-  .whatsapp-float{bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  .whatsapp-float{bottom:calc(12px + env(safe-area-inset-bottom,0px));right:8px;width:46px;height:46px;border-radius:14px}
+  html[dir="rtl"] .whatsapp-float{right:auto;left:8px}
   .scene-depth{scale:1;left:50%}
   .panel-center{padding:18px 0 12px}
   .panel-cta{margin-top:10px;font-size:12px}

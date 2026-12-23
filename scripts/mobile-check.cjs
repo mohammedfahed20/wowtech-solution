@@ -7,6 +7,7 @@ async function test(engine) {
   const browser = await engine.launch();
   try {
     for (const device of ['iPhone SE', 'iPhone 13', 'iPhone 14 Pro Max']) {
+      assert.ok(devices[device]);
       const context = await browser.newContext({ ...devices[device], reducedMotion: 'reduce' });
       const errors = [];
       let chat = null;
@@ -30,6 +31,8 @@ async function test(engine) {
           assert.match(res.headers()['content-security-policy'], /frame-ancestors 'none'/);
           assert.equal(res.headers()['x-content-type-options'], 'nosniff');
           assert.equal(res.headers()['referrer-policy'], 'no-referrer');
+          assert.equal(res.headers()['x-frame-options'], 'DENY');
+          assert.match(res.headers()['permissions-policy'], /camera=\(\)/);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           const menu = page.locator('.menu-toggle');
           await menu.tap();
