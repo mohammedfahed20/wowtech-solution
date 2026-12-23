@@ -1,127 +1,133 @@
-document.documentElement.classList.add('js');
+'use strict';
 
-// Each language is its own crawlable page: English at "/", Arabic at "/ar/".
-// scripts/build.py generates the Arabic pages from the English ones.
-const currentLanguage = document.documentElement.lang === 'ar' ? 'ar' : 'en';
-let heroSplit = null;
+const isArabic = document.documentElement.lang === 'ar';
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function menuLabel(open = false) {
-  if (currentLanguage === 'ar') return open ? 'إغلاق القائمة' : 'فتح القائمة';
-  return open ? 'Close menu' : 'Open menu';
-}
-
-const menuButton = document.querySelector('.menu-toggle');
-const mobileNav = document.querySelector('#mobile-nav');
-if (menuButton && mobileNav) {
-  const closeMenu = () => {
-    menuButton.setAttribute('aria-expanded', 'false');
-    menuButton.setAttribute('aria-label', menuLabel());
-    mobileNav.hidden = true;
-  };
-  menuButton.addEventListener('click', () => {
-    const opening = menuButton.getAttribute('aria-expanded') !== 'true';
-    menuButton.setAttribute('aria-expanded', String(opening));
-    menuButton.setAttribute('aria-label', menuLabel(opening));
-    mobileNav.hidden = !opening;
+// Native disclosure and links continue to work if scripts are delayed or blocked.
+const menu = document.querySelector('.menu-disclosure');
+if (menu) {
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target) || event.target.closest('a')) menu.open = false;
   });
-  mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', closeMenu));
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeMenu();
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
   });
-  matchMedia('(min-width: 801px)').addEventListener('change', event => {
-    if (event.matches) closeMenu();
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 800) menu.open = false;
   });
 }
-
 const year = document.querySelector('#year');
 if (year) year.textContent = new Date().getFullYear();
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const revealed = document.querySelectorAll('.reveal');
-
-let lenis = null;
-if (window.Lenis) {
-  document.querySelectorAll('.benefits-grid,.clients-grid').forEach(element => element.setAttribute('data-lenis-prevent', ''));
-  const hasGsapTicker = Boolean(window.gsap && window.ScrollTrigger);
-  lenis = new Lenis({ anchors: true, autoRaf: !hasGsapTicker, respectReducedMotion: true });
-  document.documentElement.classList.add('lenis-active');
-  if (hasGsapTicker) {
-    gsap.registerPlugin(ScrollTrigger);
-    lenis.on('scroll', ScrollTrigger.update);
-    gsap.ticker.add(time => lenis.raf(time * 1000));
-    gsap.ticker.lagSmoothing(0);
-  }
-}
-
-function initHeroTitle() {
-  if (heroSplit) {
-    heroSplit.revert();
-    heroSplit = null;
-  }
-  if (!window.gsap || !window.SplitText || reducedMotion.matches) return;
-  gsap.registerPlugin(SplitText);
-  heroSplit = SplitText.create('.hero-title-line', {
-    type: 'words',
-    aria: 'auto',
-    onSplit(self) {
-      return gsap.from(self.words, {
-        yPercent: 70,
-        autoAlpha: 0,
-        duration: 0.7,
-        ease: 'power3.out',
-        stagger: 0.055,
-        delay: 0.12
-      });
+const projectForm = document.querySelector('#project-form');
+if (projectForm) {
+  projectForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!projectForm.reportValidity()) return;
+    const values = new FormData(projectForm);
+    const message = isArabic
+      ? `مرحباً WowTech Solution، أود الحصول على استشارة مجانية حول مشروعي.\n\nالاسم: ${values.get('name')}\nالبريد الإلكتروني: ${values.get('email')}\nرقم الهاتف: ${values.get('phone')}\nالخدمة المطلوبة: ${values.get('service')}\nتفاصيل المشروع: ${values.get('details')}`
+      : `Hello WowTech Solution, I would like a free consultation about my project.\n\nName: ${values.get('name')}\nWork email: ${values.get('email')}\nPhone: ${values.get('phone')}\nService: ${values.get('service')}\nProject details: ${values.get('details')}`;
+    const note = document.querySelector('#form-note');
+    if (note) {
+      note.dataset.state = 'whatsapp';
+      note.textContent = isArabic ? 'سيتم فتح واتساب لإرسال تفاصيل مشروعك.' : 'WhatsApp will open with your project details.';
     }
+    window.location.assign(`https://wa.me/971521961007?text=${encodeURIComponent(message)}`);
   });
+  projectForm.querySelector('button[type=submit]').disabled = false;
 }
 
-initHeroTitle();
-reducedMotion.addEventListener('change', event => {
-  if (!event.matches) return;
-  if (heroSplit) { heroSplit.revert(); heroSplit = null; }
-  if (window.gsap) gsap.killTweensOf(revealed);
-  window.ScrollTrigger?.getAll().forEach(trigger => trigger.kill());
-  revealed.forEach(element => element.classList.add('is-visible'));
-});
+// Leave all touch, momentum, zoom and vertical scrolling to the browser.
+// Measure physical edges so button movement also works with negative RTL scrollLeft.
+function setupRail(rail) {
+  const cards = Array.from(rail.children);
+  if (cards.length < 2) return;
+  const controls = document.createElement('div');
+  controls.className = 'rail-controls';
+  const rtl = getComputedStyle(rail).direction === 'rtl';
+  const edge = rtl ? 'right' : 'left';
+  const sign = rtl ? -1 : 1;
+  const kind = rail.classList.contains('clients-grid') ? 'clients' : 'benefits';
+  rail.id = kind + '-rail';
+  rail.setAttribute('role', 'group');
+  rail.setAttribute('aria-labelledby', kind + '-title');
+  const label = kind === 'clients' ? 'client' : 'benefit';
 
-if (window.gsap && window.ScrollTrigger && !reducedMotion.matches) {
-  gsap.registerPlugin(ScrollTrigger);
-  document.documentElement.classList.add('gsap-motion');
-  revealed.forEach((element, index) => {
-    gsap.fromTo(element,
-      { autoAlpha: 0, y: 18, filter: 'blur(2px)' },
-      {
-        autoAlpha: 1,
-        y: 0,
-        filter: 'blur(0px)',
-        duration: 0.68,
-        ease: 'power2.out',
-        delay: index % 4 * 0.055,
-        onComplete: () => element.classList.add('is-visible'),
-        scrollTrigger: { trigger: element, start: 'top 91%', once: true }
-      }
-    );
-  });
-} else if ('IntersectionObserver' in window && !reducedMotion.matches) {
+  function button(direction, name) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.textContent = direction * sign > 0 ? '→' : '←';
+    el.setAttribute('aria-label', name);
+    el.setAttribute('aria-controls', rail.id);
+    el.addEventListener('click', () => {
+      const limit = rail.scrollWidth - rail.clientWidth;
+      const position = Math.abs(rail.scrollLeft);
+      const start = rail.getBoundingClientRect()[edge];
+      const offsets = cards.map(card => (card.getBoundingClientRect()[edge] - start) * sign);
+      const positions = direction > 0 ? offsets : offsets.reverse();
+      const delta = positions.find(offset => offset * direction > 2);
+      // A direct assignment works even if WebKit suspends animation frames.
+      // Read the live position on every tap. Scroll events can be deferred by Safari.
+      if (direction > 0 && position >= limit - 2) rail.scrollLeft = 0;
+      else if (direction < 0 && position <= 2) rail.scrollLeft = sign * limit;
+      else if (delta !== undefined) rail.scrollLeft += delta * sign;
+      sync();
+    });
+    controls.appendChild(el);
+  }
+
+  button(-1, isArabic ? (kind === 'clients' ? 'العميل السابق' : 'الميزة السابقة') : 'Previous ' + label);
+  const meter = document.createElement('span');
+  meter.className = 'rail-meter';
+  meter.setAttribute('aria-hidden', 'true');
+  controls.appendChild(meter);
+  button(1, isArabic ? (kind === 'clients' ? 'العميل التالي' : 'الميزة التالية') : 'Next ' + label);
+  function sync() {
+    const limit = rail.scrollWidth - rail.clientWidth;
+    controls.hidden = limit <= 2;
+    const progress = (Math.abs(rail.scrollLeft) + rail.clientWidth) / rail.scrollWidth;
+    meter.style.setProperty('--progress', String(Math.min(1, progress)));
+  }
+  rail.parentNode.insertBefore(controls, rail);
+  rail.addEventListener('scroll', sync, { passive: true });
+  window.addEventListener('resize', sync);
+  window.addEventListener('pageshow', sync);
+  sync();
+}
+document.querySelectorAll('.clients-grid, .benefits-grid').forEach(setupRail);
+
+// Only animate elements entering view. Content is visible before JS runs and
+// stays readable if observers are unavailable, suspended or interrupted.
+const intro = document.querySelector('.site-intro');
+if (intro && !reducedMotion.matches && window.innerWidth > 800 && !location.hash) {
+  try {
+    if (!sessionStorage.getItem('wow-intro-seen')) {
+      sessionStorage.setItem('wow-intro-seen', '1');
+      intro.hidden = false;
+      window.setTimeout(() => { intro.hidden = true; }, 1200);
+    }
+  } catch (_) { /* Storage can be disabled. Skip the introduction. */ }
+}
+if ('IntersectionObserver' in window && !reducedMotion.matches) {
   const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        observer.unobserve(entry.target);
-      }
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('is-visible');
+      observer.unobserve(entry.target);
     });
-  }, { threshold: .08, rootMargin: '0px 0px 70px 0px' });
-  revealed.forEach(el => observer.observe(el));
-} else {
-  revealed.forEach(el => el.classList.add('is-visible'));
+  }, { threshold: 0.02 });
+  document.querySelectorAll('.reveal, .clients-grid, .benefits-grid').forEach(el => observer.observe(el));
 }
 
 const hero = document.querySelector('.hero-shell');
 const scene = document.querySelector('.scene-depth');
 if (hero && scene && !reducedMotion.matches) {
   hero.addEventListener('pointermove', event => {
-    if (event.pointerType === 'touch') return;
+    if (event.pointerType === 'touch' || reducedMotion.matches) return;
     const rect = hero.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width - .5;
     const y = (event.clientY - rect.top) / rect.height - .5;
@@ -134,28 +140,9 @@ if (hero && scene && !reducedMotion.matches) {
   });
 }
 
-const projectForm = document.querySelector('#project-form');
-if (projectForm) {
-  projectForm.addEventListener('submit', event => {
-    event.preventDefault();
-    if (!projectForm.reportValidity()) return;
-    const values = Object.fromEntries(new FormData(projectForm).entries());
-    const isArabic = currentLanguage === 'ar';
-    const message = isArabic
-      ? `مرحباً WowTech Solution، أود الحصول على استشارة مجانية حول مشروعي.\n\nالاسم: ${values.name}\nالبريد الإلكتروني: ${values.email}\nرقم الهاتف: ${values.phone}\nالخدمة المطلوبة: ${values.service}\nتفاصيل المشروع: ${values.details}`
-      : `Hello WowTech Solution, I would like a free consultation about my project.\n\nName: ${values.name}\nWork email: ${values.email}\nPhone: ${values.phone}\nService: ${values.service}\nProject details: ${values.details}`;
-    const note = document.querySelector('#form-note');
-    if (note) {
-      note.dataset.state = 'whatsapp';
-      note.textContent = isArabic ? 'سيتم فتح واتساب لإرسال تفاصيل مشروعك.' : 'WhatsApp will open with your project details.';
-    }
-    window.open(`https://wa.me/971521961007?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
-  });
-}
-
 const canvas = document.querySelector('#network-canvas');
-if (canvas?.getContext) {
-  const context = canvas.getContext('2d');
+const context = canvas && canvas.getContext && canvas.getContext('2d');
+if (context) {
   let width = 0, height = 0, frame = 0, animation;
   let visible = true;
   const cols = 12, rows = 7;
@@ -163,7 +150,7 @@ if (canvas?.getContext) {
     const bounds = canvas.getBoundingClientRect();
     width = bounds.width;
     height = bounds.height;
-    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, width < 600 ? 1.25 : 2);
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -185,7 +172,7 @@ if (canvas?.getContext) {
       for (let c = 0; c < cols; c++) {
         const origin = nodes[r][c];
         [[r, c + 1], [r + 1, c], [r + 1, c + (r % 2 ? 1 : -1)]].forEach(([nr, nc]) => {
-          if (!nodes[nr]?.[nc]) return;
+          if (!nodes[nr] || !nodes[nr][nc]) return;
           const next = nodes[nr][nc];
           context.strokeStyle = c < 4 ? 'rgba(168,240,195,.055)' : 'rgba(167,243,197,.11)';
           context.beginPath();context.moveTo(origin.x, origin.y);context.lineTo(next.x, next.y);context.stroke();
@@ -213,20 +200,24 @@ if (canvas?.getContext) {
     if (++frame % 2 === 0) draw(tick);
     animation = requestAnimationFrame(animate);
   }
-  new ResizeObserver(resize).observe(canvas);
-  new IntersectionObserver(entries => {
-    visible = entries[0].isIntersecting;
-    if (visible && !reducedMotion.matches) {
-      cancelAnimationFrame(animation);
-      animation = requestAnimationFrame(animate);
-    } else cancelAnimationFrame(animation);
-  }).observe(canvas);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && visible && !reducedMotion.matches) animation = requestAnimationFrame(animate);
-  });
-  reducedMotion.addEventListener('change', () => {
+
+  function refreshAnimation() {
     cancelAnimationFrame(animation);
-    draw();
-    if (!reducedMotion.matches && visible) animation = requestAnimationFrame(animate);
-  });
+    if (visible && !document.hidden && !reducedMotion.matches) {
+      animation = requestAnimationFrame(animate);
+    } else if (reducedMotion.matches) draw();
+  }
+  resize();
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+  else window.addEventListener('resize', resize);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      visible = entries[0].isIntersecting;
+      refreshAnimation();
+    }).observe(canvas);
+  }
+  document.addEventListener('visibilitychange', refreshAnimation);
+  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', refreshAnimation);
+  else if (reducedMotion.addListener) reducedMotion.addListener(refreshAnimation);
+  refreshAnimation();
 }
