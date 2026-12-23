@@ -3,6 +3,7 @@ const { webkit, chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const base = 'http://127.0.0.1:8080';
 
+const failures = [];
 async function test(engine) {
   const browser = await engine.launch();
   try {
@@ -26,6 +27,7 @@ async function test(engine) {
       for (const prefix of ['/', '/ar/']) {
         for (const path of ['', 'clients.html', 'benefits.html']) {
           console.log(engine.name(), device, prefix + path);
+          try {
           const res = await page.goto(base + prefix + path);
           assert.equal(res.status(), 200);
           assert.match(res.headers()['content-security-policy'], /frame-ancestors 'none'/);
@@ -33,7 +35,16 @@ async function test(engine) {
           assert.equal(res.headers()['referrer-policy'], 'no-referrer');
           assert.equal(res.headers()['x-frame-options'], 'DENY');
           assert.match(res.headers()['permissions-policy'], /camera=\(\)/);
-          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+          const overflow = await page.evaluate(() => {
+            if (document.documentElement.scrollWidth <= innerWidth + 1) return null;
+            const over = Array.from(document.body.querySelectorAll('*')).filter(el => {
+              const bounds = el.getBoundingClientRect();
+              return bounds.right > innerWidth + 1 && !el.closest('.clients-grid, .benefits-grid, .hero-shell, .brand-crop, .inner-hero-panel');
+            });
+            return {width:innerWidth, scrollWidth:document.documentElement.scrollWidth,
+              elements:over.slice(0,12).map(el => [el.tagName, el.className.toString(),el.getBoundingClientRect().right])};
+          });
+          if (overflow) failures.push([engine.name(),device,prefix+path,overflow]);
           const menu = page.locator('.menu-toggle');
           await menu.tap();
           await page.locator('.mobile-nav a').first().waitFor({state:'visible'});
@@ -103,11 +114,16 @@ async function test(engine) {
             assert.ok(chat && chat.searchParams.get('text').includes('Test & تجربة'));
           }
           assert.deepEqual(errors, []);
+          } catch (error) {
+            console.error(error.message);
+            failures.push([engine.name(),device,prefix+path,error.message]);
+            errors.length = 0;
+          }
         }
       }
       await context.close();
     }
   } finally { await browser.close(); }
 }
-(async () => { for (const engine of [webkit, chromium]) await test(engine); })()
+(async () => { for (const engine of [webkit, chromium]) await test(engine); if (failures.length) throw Error(JSON.stringify(failures)); })()
   .catch(e => {console.error(e); process.exitCode = 1;});
