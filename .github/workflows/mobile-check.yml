@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -28,3 +28,26 @@ jobs:
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
           ./node_modules/.bin/playwright install --with-deps webkit chromium
           node scripts/mobile-check.cjs
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the bilingual smoke test in iOS Simulator Safari
+        run: |
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          phone=$(python3 -c 'import json,sys; phones=[(list(map(int,k.split("iOS-")[-1].split("-"))), d["name"], d["udid"]) for k,v in json.load(open(sys.argv[1]))["devices"].items() if "iOS-" in k for d in v if d["name"].startswith("iPhone")]; version,name,udid=max(phones); print(version,name,file=sys.stderr); print(udid)' "$RUNNER_TEMP/devices.json")
+          xcrun simctl bootstatus "$phone" -b
+          python3 -u -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"; cat "$RUNNER_TEMP/preview.log"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8765/ -o /dev/null
+          xcrun simctl openurl "$phone" http://127.0.0.1:8765/scripts/ios-check.html
+          for i in {1..60}; do
+            if grep -q 'GET /?ios-check=PASS' "$RUNNER_TEMP/preview.log"; then exit 0; fi
+            if grep -q 'GET /?ios-check=FAIL' "$RUNNER_TEMP/preview.log"; then exit 1; fi
+            sleep 2
+          done
+          exit 1

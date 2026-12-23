@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iOS Safari smoke test</title>
+<style>body{margin:0}iframe{display:block;border:0;width:100vw;height:100vh}</style>
+<iframe title="Website under test"></iframe>
+<script>
+const frame = document.querySelector('iframe');
+const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const report = value => fetch('/?ios-check=' + encodeURIComponent(value));
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+async function verify(path) {
+  await new Promise(resolve => {frame.onload = resolve; frame.src = path;});
+  await tick();
+  const doc = frame.contentDocument;
+  const query = selector => doc.querySelector(selector);
+  const tapTarget = el => {
+    const rect = el.getBoundingClientRect();
+    return el.contains(doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  };
+  check(doc.documentElement.scrollWidth <= innerWidth + 1, 'page overflow');
+  const summary = query('summary');
+  check(tapTarget(summary), 'menu covered');
+  summary.click();
+  await tick();
+  check(tapTarget(query('.mobile-nav a')), 'menu link covered');
+  summary.click();
+  check(!query('details').open, 'menu did not close');
+  check([...doc.querySelectorAll('.language-switch a')].every(tapTarget), 'language links');
+  for (const rail of doc.querySelectorAll('.clients-grid,.benefits-grid')) {
+    const [prev, next] = rail.previousElementSibling.querySelectorAll('button');
+    check(rail.scrollWidth > rail.clientWidth, 'missing scrolling');
+    check(rail.children.length === 4, 'number of cards');
+    next.click();
+    await tick();
+    check(Math.abs(rail.scrollLeft) > 20, 'next');
+    prev.click();
+    await tick();
+    check(Math.abs(rail.scrollLeft) < 3, 'previous');
+    if (rail.classList.contains('clients-grid')) {
+      check(rail.firstElementChild.href === 'https://www.integraab.com/en/', 'Integra link');
+      const logo = query('.client-featured img');
+      logo.loading = 'eager';
+      await logo.decode();
+      check(logo.naturalWidth === 360, 'Integra logo');
+    }
+  }
+  if (path.endsWith('/')) {
+    check(query('.panel-cta').hash === '#contact', 'consultation link');
+    check(!query('.form-submit').disabled && !query('form').checkValidity(), 'form');
+  }
+  await report('checked ' + path);
+}
+(async () => {
+  check(location.hostname === '127.0.0.1', 'local preview required');
+  await report(navigator.userAgent + ' width=' + innerWidth);
+  check(/iPhone/.test(navigator.userAgent), 'expected iPhone');
+  for (const root of ['/', '/ar/']) {
+    for (const file of ['', 'clients.html', 'benefits.html']) await verify(root + file);
+  }
+  await report('PASS');
+})().catch(error => report('FAIL ' + error.message));
+</script></html>
