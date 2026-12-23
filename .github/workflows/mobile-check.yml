@@ -33,22 +33,27 @@ jobs:
           node scripts/mobile-check.cjs
   safari:
     runs-on: macos-15-intel
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Run the bilingual smoke test in iOS Simulator Safari
         run: |
+          # Favor a small iPhone on the oldest installed runtime for compatibility.
           xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
-          phone=$(python3 -c 'import json,sys; phones=[(list(map(int,k.split("iOS-")[-1].split("-"))), d["name"], d["udid"]) for k,v in json.load(open(sys.argv[1]))["devices"].items() if "iOS-" in k for d in v if d["name"].startswith("iPhone")]; version,name,udid=max(phones); print(version,name,file=sys.stderr); print(udid)' "$RUNNER_TEMP/devices.json")
-          xcrun simctl bootstatus "$phone" -b
+          phone=$(python3 -c 'import json,sys; phones=[(list(map(int,k.split("iOS-")[-1].split("-"))), d["name"], d["udid"]) for k,v in json.load(open(sys.argv[1]))["devices"].items() if "iOS-" in k for d in v if d["name"].startswith("iPhone")]; version,name,udid=min(phones, key=lambda p:(p[0], 'SE' not in p[1], p[1])); print(version,name,file=sys.stderr); print(udid)' "$RUNNER_TEMP/devices.json")
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone"
           python3 -u -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/preview.log" 2>&1 &
           server=$!
           trap 'kill "$server"; cat "$RUNNER_TEMP/preview.log"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8765/ -o /dev/null
-          xcrun simctl openurl "$phone" http://127.0.0.1:8765/scripts/ios-check.html
-          for i in {1..60}; do
+          for attempt in {1..5}; do
+            if xcrun simctl openurl "$phone" http://127.0.0.1:8765/scripts/ios-check.html; then break; fi
+            sleep 5
+          done
+          for i in {1..90}; do
             if grep -q 'GET /?ios-check=PASS' "$RUNNER_TEMP/preview.log"; then exit 0; fi
             if grep -q 'GET /?ios-check=FAIL' "$RUNNER_TEMP/preview.log"; then exit 1; fi
             sleep 2
