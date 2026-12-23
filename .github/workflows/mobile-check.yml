@@ -23,13 +23,16 @@ jobs:
             docker logs wowtech-check
             exit 1
           fi
+          curl -fsS http://127.0.0.1:8080/site.webmanifest | python3 -m json.tool > /dev/null
+          curl -fsS http://127.0.0.1:8080/sitemap.xml | grep -q 'hreflang="ar"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/not-a-page)" = 404
       - name: Check touch navigation in mobile WebKit and Chromium
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
           ./node_modules/.bin/playwright install --with-deps webkit chromium
           node scripts/mobile-check.cjs
   safari:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
