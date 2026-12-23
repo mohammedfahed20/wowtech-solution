@@ -1,0 +1,27 @@
+name: Mobile site checks
+on:
+  push:
+    branches: [wowtech/iphone-integra-seo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check SEO and translations
+        run: python3 scripts/build.py
+      - name: Check the deployment image
+        run: |
+          docker build -t wowtech-check .
+          docker run -d --name wowtech-check -p 127.0.0.1:8080:80 wowtech-check
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/ -o /dev/null
+      - name: Check touch navigation in mobile WebKit and Chromium
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps webkit chromium
+          node scripts/mobile-check.cjs
