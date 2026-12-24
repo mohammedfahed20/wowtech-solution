@@ -4,7 +4,7 @@ WowTech Solution - build script (SEO tags, Arabic pages, sitemap).
 
 Run from anywhere:   python3 scripts/build.py
 
-The English pages (index.html, benefits.html, clients.html) are the source of
+The English pages in PAGES (shared navigation and footer in index.html) are the source of
 truth. Edit them, then run this script. It:
 
   1. writes the SEO <head> block (canonical, hreflang, Open Graph, Twitter Card,
@@ -23,6 +23,7 @@ Titles and descriptions come from each English page:
 """
 import datetime
 import html
+import hashlib
 import json
 import pathlib
 import re
@@ -45,6 +46,12 @@ PAGES = [  # (source file, English path, Arabic path, breadcrumb dictionary key)
     ("index.html", "/", "/ar/", None),
     ("benefits.html", "/benefits.html", "/ar/benefits.html", "Benefits"),
     ("clients.html", "/clients.html", "/ar/clients.html", "Clients"),
+    ("it-support.html", "/it-support.html", "/ar/it-support.html", "IT support & protection"),
+    ("infrastructure.html", "/infrastructure.html", "/ar/infrastructure.html", "Networks & servers"),
+    ("software.html", "/software.html", "/ar/software.html", "Websites & SaaS"),
+    ("digital-growth.html", "/digital-growth.html", "/ar/digital-growth.html", "Brand & digital growth"),
+    ("integra.html", "/integra.html", "/ar/integra.html", "Integra project"),
+    ("privacy.html", "/privacy.html", "/ar/privacy.html", "Privacy"),
 ]
 
 AR_WHATSAPP = "مرحباً WowTech Solution، أود الحصول على استشارة مجانية حول احتياجات شركتي التقنية."
@@ -54,6 +61,7 @@ AR_LABELS = {
     "WowTech Solution, back to home": "WowTech Solution، العودة للرئيسية",
     "Chat with WowTech Solution on WhatsApp": "تواصل مع WowTech Solution عبر واتساب",
     "WowTech Solution on Instagram": "حساب WowTech Solution على إنستغرام",
+    "Next service": "الخدمة التالية",
     "Main navigation": "التنقل الرئيسي",
     "Mobile navigation": "التنقل على الهاتف",
     "Footer navigation": "التنقل أسفل الصفحة",
@@ -66,6 +74,7 @@ EN_OG_ALT = "WowTech Solution - IT solutions for businesses in Dubai"
 # Text that is intentionally left untranslated (brand names, numbers, domains).
 KEEP_LATIN = {
     "Integra Management AB", "integraab.com",
+    "Power BI", "Microsoft 365", "Oracle Primavera P6",
     "TECH SOLUTION", "WOW", "WowTech Solution.", "Alsanad ZA", "ISAAL GROUP", "Claquet Finance",
     "alsanadza.com", "isaalgroup.com", "claquetfinance.com", "@wowtech.solutions", "EN",
 }
@@ -177,13 +186,14 @@ def jsonld(page, lang, meta, services):
         "url": f"{SITE}/",
         "logo": {"@type": "ImageObject", "url": LOGO, "width": 512, "height": 512},
         "image": OG_IMAGE,
-        "description": meta["desc"][lang],
+        "description": page_meta(read("index.html"))["desc"][lang],
         "telephone": PHONE,
         "address": {"@type": "PostalAddress", "addressLocality": "Dubai", "addressCountry": "AE"},
         "areaServed": {"@type": "City", "name": "Dubai"},
         "sameAs": [INSTAGRAM],
     }
-    graph = [org]
+    graph = [{"@type": "WebSite", "@id": site_id, "url": f"{SITE}/", "name": BRAND,
+              "inLanguage": ["en", "ar"], "publisher": {"@id": org_id}}, org]
     is_home = page[3] is None
     if is_home:
         org["hasOfferCatalog"] = {
@@ -195,8 +205,6 @@ def jsonld(page, lang, meta, services):
                 for name, items in services
             ],
         }
-        graph.insert(0, {"@type": "WebSite", "@id": site_id, "url": f"{SITE}/", "name": BRAND,
-                         "inLanguage": ["en", "ar"], "publisher": {"@id": org_id}})
         graph.append({"@type": "WebPage", "@id": f"{url}#webpage", "url": url, "name": title, "description": desc,
                       "inLanguage": lang, "isPartOf": {"@id": site_id}, "about": {"@id": org_id}})
     else:
@@ -207,16 +215,19 @@ def jsonld(page, lang, meta, services):
         graph.append({"@type": "BreadcrumbList", "@id": f"{url}#breadcrumb", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "Home" if lang == "en" else AR_HOME, "item": home_url},
             {"@type": "ListItem", "position": 2, "name": crumb, "item": url}]})
+        if page[0] in {"it-support.html", "infrastructure.html", "software.html", "digital-growth.html"}:
+            graph.append({"@type": "Service", "@id": url + "#service", "name": crumb, "url": url,
+                          "description": desc, "provider": {"@id": org_id}, "mainEntityOfPage": {"@id": url + "#webpage"}})
     return {"@context": "https://schema.org", "@graph": graph}
 
 
 def seo_block(page, lang, meta, services):
     title, desc = meta["title"][lang], meta["desc"][lang]
     url = url_for(page, lang)
-    loc, alt = ("en_US", "ar_AE") if lang == "en" else ("ar_AE", "en_US")
+    loc, alt = ("en_AE", "ar_AE") if lang == "en" else ("ar_AE", "en_AE")
     og_alt = EN_OG_ALT if lang == "en" else AR_OG_ALT
-    ld = json.dumps(jsonld(page, lang, meta, services), ensure_ascii=False, indent=2)
-    ld = "\n".join("      " + line for line in ld.splitlines()).lstrip()
+    ld = json.dumps(jsonld(page, lang, meta, services), ensure_ascii=False, separators=(",", ":"))
+    ld = ld.replace("<", r"\u003c")
     lines = [
         '<!-- seo:start (generated by scripts/build.py - edit titles/descriptions in the English page, then re-run it) -->',
         f'<link rel="canonical" href="{esc(url)}" />',
@@ -250,7 +261,7 @@ SEO_RE = re.compile(r"<!-- seo:start.*?<!-- seo:end -->", re.S)
 # --------------------------------------------------------- Arabic pages ----
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 TOKEN = re.compile(r"(<!--.*?-->|<script\b.*?</script>|<style\b.*?</style>|<[^>]+>)", re.S)
-PAGE_LINK = re.compile(r"^\./(?:#.*)?$|^\./(?:benefits|clients)\.html(?:#.*)?$")
+PAGE_LINK = re.compile(r"^\./(?:[a-z-]+\.html)?(?:[?#].*)?$")
 SWITCH_RE = re.compile(r'<div class="language-switch".*?</div>', re.S)
 
 
@@ -269,6 +280,10 @@ def ar_tag(tag, name, a, meta):
     classes = a.get("class", "").split()
     if name == "meta" and a.get("name") == "description":
         tag = set_attr(tag, "content", meta["desc"]["ar"])
+    if name == "img" and "srcset" in a:
+        tag = set_attr(tag, "srcset", a["srcset"].replace("./", "../"))
+    if name == "img" and "detail-image" in classes:
+        tag = set_attr(tag, "alt", tr(a["alt"]))
     if name == "img" and "data-alt-ar" in a:
         tag = set_attr(tag, "alt", a["data-alt-ar"])
     if "data-placeholder-ar" in a:
@@ -281,10 +296,10 @@ def ar_tag(tag, name, a, meta):
         if "menu-toggle" in classes:
             tag = set_attr(tag, "aria-label", AR_MENU_OPEN)
         else:
-            if label not in AR_LABELS:
+            if label not in AR_LABELS and label not in AR:
                 WARNINGS.append(f"no Arabic aria-label for: {label!r}")
-            tag = set_attr(tag, "aria-label", AR_LABELS.get(label, label))
-    if name == "a" and a.get("href", "").startswith("https://wa.me/"):
+            tag = set_attr(tag, "aria-label", AR_LABELS.get(label, AR.get(label, label)))
+    if name == "a" and a.get("href", "").startswith("https://wa.me/") and "?text=" in a["href"]:
         tag = set_attr(tag, "href", "https://wa.me/971521961007?text=" + quote(AR_WHATSAPP, safe=""))
     for k in ("src", "href"):
         v = a.get(k)
@@ -357,8 +372,8 @@ def build_sitemap():
     rows = ['<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
     for page in PAGES:
-        mod = lastmod(page[0])
         for lang in ("en", "ar"):
+            mod = lastmod(page[0] if lang == "en" else "ar/" + page[0])
             rows.append("  <url>")
             rows.append(f"    <loc>{url_for(page, lang)}</loc>")
             rows.append(f"    <lastmod>{mod}</lastmod>")
@@ -375,7 +390,17 @@ def check_site():
     for rel in [p[0] for p in PAGES] + [f"ar/{p[0]}" for p in PAGES]:
         s = read(rel)
         base = (ROOT / rel).parent
-        for link in ref.findall(s):
+        links = ref.findall(s)
+        for group in re.findall(r'srcset="([^"]*)"', s):
+            links.extend(asset.split()[0] for asset in group.split(","))
+        ids = re.findall(r'\sid="([^"]+)"', s)
+        if len(ids) != len(set(ids)):
+            ERRORS.append(f"{rel}: duplicate element id")
+        if "PREVIEW ONLY" in s or "wow-intro-seen" in s or "@@" in s:
+            ERRORS.append(f"{rel}: leftover preview markup")
+        for link in links:
+            if link.startswith("#") and link[1:] not in ids:
+                ERRORS.append(f"{rel}: missing anchor {link!r}")
             if re.match(r"(?:https?:|mailto:|tel:|data:|#|//)", link):
                 continue
             target = link.split("#")[0].split("?")[0]
@@ -407,15 +432,33 @@ def check_site():
         for lang in ("en", "ar"):
             rel = page[0] if lang == "en" else f"ar/{page[0]}"
             canon = re.search(r'<link rel="canonical" href="([^"]+)"', read(rel)).group(1)
+            alternates = re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"', read(rel))
+            if dict(alternates) != {"en": url_for(page, "en"), "ar": url_for(page, "ar"), "x-default": url_for(page, "en")}:
+                ERRORS.append(f"{rel}: incorrect language alternates")
             if canon != url_for(page, lang):
                 ERRORS.append(f"{rel}: canonical {canon} != {url_for(page, lang)}")
 
 
 # ------------------------------------------------------------------ main ---
+def shared_layout(src, home, filename):
+    # Keep the contact / language links navigable without JavaScript on every page.
+    prefix = home.split("<body>", 1)[1].split('<main id="main">', 1)[0]
+    suffix = home.split("</main>", 1)[1]
+    if filename != "index.html":
+        prefix = prefix.replace('href="./" hreflang="en"', f'href="./{filename}" hreflang="en"')
+        prefix = prefix.replace('href="./ar/" hreflang="ar"', f'href="./ar/{filename}" hreflang="ar"')
+    head = src.split("<body>", 1)[0]
+    for asset in ("styles.css", "app.js"):
+        version = hashlib.sha256((ROOT / asset).read_bytes()).hexdigest()[:12]
+        head = re.sub(re.escape(asset) + r'(?:\?v=[\w-]+)?', f"{asset}?v={version}", head)
+    content = src.split('<main id="main">', 1)[1].split("</main>", 1)[0]
+    return head + "<body>" + prefix + '<main id="main">' + content + "</main>" + suffix
+
+
 def main():
     home_src = read("index.html")
     for page in PAGES:
-        src = read(page[0])
+        src = shared_layout(read(page[0]), home_src, page[0])
         if "<!-- seo:start" not in src:
             sys.exit(f"{page[0]} has no <!-- seo:start --> / <!-- seo:end --> markers")
         meta = page_meta(src)

@@ -1,232 +1,281 @@
-document.documentElement.classList.add('js');
+'use strict';
 
-// Each language is its own crawlable page: English at "/", Arabic at "/ar/".
-// scripts/build.py generates the Arabic pages from the English ones.
-const currentLanguage = document.documentElement.lang === 'ar' ? 'ar' : 'en';
-let heroSplit = null;
-
-function menuLabel(open = false) {
-  if (currentLanguage === 'ar') return open ? 'إغلاق القائمة' : 'فتح القائمة';
-  return open ? 'Close menu' : 'Open menu';
-}
-
-const menuButton = document.querySelector('.menu-toggle');
-const mobileNav = document.querySelector('#mobile-nav');
-if (menuButton && mobileNav) {
-  const closeMenu = () => {
-    menuButton.setAttribute('aria-expanded', 'false');
-    menuButton.setAttribute('aria-label', menuLabel());
-    mobileNav.hidden = true;
-  };
-  menuButton.addEventListener('click', () => {
-    const opening = menuButton.getAttribute('aria-expanded') !== 'true';
-    menuButton.setAttribute('aria-expanded', String(opening));
-    menuButton.setAttribute('aria-label', menuLabel(opening));
-    mobileNav.hidden = !opening;
-  });
-  mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', closeMenu));
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeMenu();
-  });
-  matchMedia('(min-width: 801px)').addEventListener('change', event => {
-    if (event.matches) closeMenu();
-  });
-}
-
+const arabic = document.documentElement.lang === 'ar';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const year = document.querySelector('#year');
 if (year) year.textContent = new Date().getFullYear();
 
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const revealed = document.querySelectorAll('.reveal');
+function setupNavigation() {
+  const button = document.querySelector('.menu-toggle');
+  const nav = document.querySelector('#mobile-nav');
+  const menus = document.querySelectorAll('.service-menu');
+  const openLabel = button.getAttribute('aria-label');
 
-let lenis = null;
-if (window.Lenis) {
-  document.querySelectorAll('.benefits-grid,.clients-grid').forEach(element => element.setAttribute('data-lenis-prevent', ''));
-  const hasGsapTicker = Boolean(window.gsap && window.ScrollTrigger);
-  lenis = new Lenis({ anchors: true, autoRaf: !hasGsapTicker, respectReducedMotion: true });
-  document.documentElement.classList.add('lenis-active');
-  if (hasGsapTicker) {
-    gsap.registerPlugin(ScrollTrigger);
-    lenis.on('scroll', ScrollTrigger.update);
-    gsap.ticker.add(time => lenis.raf(time * 1000));
-    gsap.ticker.lagSmoothing(0);
+  function toggle(open) {
+    button.setAttribute('aria-expanded', String(open));
+    button.setAttribute('aria-label', open ? (arabic ? 'إغلاق القائمة' : 'Close menu') : openLabel);
+    nav.hidden = !open;
+    if (!open) nav.querySelector('details').open = false;
   }
-}
-
-function initHeroTitle() {
-  if (heroSplit) {
-    heroSplit.revert();
-    heroSplit = null;
-  }
-  if (!window.gsap || !window.SplitText || reducedMotion.matches) return;
-  gsap.registerPlugin(SplitText);
-  heroSplit = SplitText.create('.hero-title-line', {
-    type: 'words',
-    aria: 'auto',
-    onSplit(self) {
-      return gsap.from(self.words, {
-        yPercent: 70,
-        autoAlpha: 0,
-        duration: 0.7,
-        ease: 'power3.out',
-        stagger: 0.055,
-        delay: 0.12
-      });
+  button.addEventListener('click', () => toggle(nav.hidden));
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    for (const menu of menus) {
+      if (menu.open && (link || !menu.contains(event.target))) menu.open = false;
+    }
+    if (!nav.hidden && (link || !event.target.closest('.site-header'))) toggle(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const submenu = document.querySelector('.service-menu[open]');
+    if (submenu) {
+      submenu.open = false;
+      submenu.querySelector('summary').focus();
+    } else if (!nav.hidden) {
+      toggle(false);
+      button.focus();
     }
   });
-}
-
-initHeroTitle();
-reducedMotion.addEventListener('change', event => {
-  if (!event.matches) return;
-  if (heroSplit) { heroSplit.revert(); heroSplit = null; }
-  if (window.gsap) gsap.killTweensOf(revealed);
-  window.ScrollTrigger?.getAll().forEach(trigger => trigger.kill());
-  revealed.forEach(element => element.classList.add('is-visible'));
-});
-
-if (window.gsap && window.ScrollTrigger && !reducedMotion.matches) {
-  gsap.registerPlugin(ScrollTrigger);
-  document.documentElement.classList.add('gsap-motion');
-  revealed.forEach((element, index) => {
-    gsap.fromTo(element,
-      { autoAlpha: 0, y: 18, filter: 'blur(2px)' },
-      {
-        autoAlpha: 1,
-        y: 0,
-        filter: 'blur(0px)',
-        duration: 0.68,
-        ease: 'power2.out',
-        delay: index % 4 * 0.055,
-        onComplete: () => element.classList.add('is-visible'),
-        scrollTrigger: { trigger: element, start: 'top 91%', once: true }
-      }
-    );
+  document.addEventListener('focusin', event => {
+    for (const menu of menus) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    }
+    if (!nav.hidden && !event.target.closest('.site-header')) toggle(false);
   });
-} else if ('IntersectionObserver' in window && !reducedMotion.matches) {
-  const observer = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        observer.unobserve(entry.target);
-      }
-    });
-  }, { threshold: .08, rootMargin: '0px 0px 70px 0px' });
-  revealed.forEach(el => observer.observe(el));
-} else {
-  revealed.forEach(el => el.classList.add('is-visible'));
+  const narrow = matchMedia('(max-width: 800px)');
+  function reset() {
+    toggle(false);
+    menus.forEach(menu => { menu.open = false; });
+  }
+  if (narrow.addEventListener) narrow.addEventListener('change', reset);
+  else narrow.addListener(reset);
+
+  // Retain only known in-page destinations and service IDs across language changes.
+  const switcher = document.querySelector('.language-switch a:not([aria-current])');
+  const other = new URL(switcher.href);
+  function updateLanguageLink() {
+    const section = location.hash.slice(1);
+    other.hash = section && document.getElementById(section) ? section : '';
+    const service = document.querySelector('#project-service');
+    if (service && service.selectedIndex > 0 && service.selectedOptions[0].hasAttribute('value')) {
+      other.searchParams.set('service', service.value);
+    } else {
+      other.search = '';
+    }
+    switcher.href = other.href;
+  }
+  window.addEventListener('hashchange', updateLanguageLink);
+  document.addEventListener('change', updateLanguageLink);
+  updateLanguageLink();
 }
 
-const hero = document.querySelector('.hero-shell');
-const scene = document.querySelector('.scene-depth');
-if (hero && scene && !reducedMotion.matches) {
-  hero.addEventListener('pointermove', event => {
-    if (event.pointerType === 'touch') return;
-    const rect = hero.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - .5;
-    const y = (event.clientY - rect.top) / rect.height - .5;
-    scene.style.setProperty('--rx', `${-y * 10 + 2}deg`);
-    scene.style.setProperty('--ry', `${x * 14 - 8}deg`);
-  }, { passive: true });
-  hero.addEventListener('pointerleave', () => {
-    scene.style.setProperty('--rx', '2deg');
-    scene.style.setProperty('--ry', '-8deg');
-  });
-}
-
-const projectForm = document.querySelector('#project-form');
-if (projectForm) {
-  projectForm.addEventListener('submit', event => {
+function setupGraph(graph) {
+  const nodes = Array.from(graph.querySelectorAll('.node'));
+  const circuit = graph.querySelector('.circuit');
+  const link = graph.querySelector('.graph-select a');
+  let selected = 0;
+  function choose(index) {
+    selected = (index + nodes.length) % nodes.length;
+    const item = nodes[selected];
+    nodes.forEach(node => node.setAttribute('aria-pressed', String(node === item)));
+    graph.dataset.active = selected;
+    graph.querySelector('.graph-select span').textContent = '0' + (selected + 1) + ' / 0' + nodes.length;
+    link.setAttribute('href', item.dataset.page);
+    link.querySelector('b').textContent = item.getAttribute('aria-label');
+  }
+  nodes.forEach((node, index) => node.addEventListener('click', () => choose(index)));
+  graph.querySelector('.advance').addEventListener('click', () => choose(selected + 1));
+  graph.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
-    if (!projectForm.reportValidity()) return;
-    const values = Object.fromEntries(new FormData(projectForm).entries());
-    const isArabic = currentLanguage === 'ar';
-    const message = isArabic
-      ? `مرحباً WowTech Solution، أود الحصول على استشارة مجانية حول مشروعي.\n\nالاسم: ${values.name}\nالبريد الإلكتروني: ${values.email}\nرقم الهاتف: ${values.phone}\nالخدمة المطلوبة: ${values.service}\nتفاصيل المشروع: ${values.details}`
-      : `Hello WowTech Solution, I would like a free consultation about my project.\n\nName: ${values.name}\nWork email: ${values.email}\nPhone: ${values.phone}\nService: ${values.service}\nProject details: ${values.details}`;
-    const note = document.querySelector('#form-note');
-    if (note) {
-      note.dataset.state = 'whatsapp';
-      note.textContent = isArabic ? 'سيتم فتح واتساب لإرسال تفاصيل مشروعك.' : 'WhatsApp will open with your project details.';
-    }
-    window.open(`https://wa.me/971521961007?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+    choose(selected + ((event.key === 'ArrowLeft') === arabic ? 1 : -1));
+    nodes[selected].focus({preventScroll: true});
   });
+
+  // Only the illustration handles swipes. Vertical scroll and pinch zoom stay native.
+  let start;
+  let swiped = false;
+  circuit.addEventListener('pointerdown', event => {
+    swiped = false;
+    start = event.isPrimary && event.button === 0 ? event : null;
+  });
+  circuit.addEventListener('pointercancel', () => { start = null; });
+  circuit.addEventListener('pointerup', event => {
+    if (!start || start.pointerId !== event.pointerId) return;
+    const dx = event.clientX - start.clientX;
+    const dy = event.clientY - start.clientY;
+    start = null;
+    if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    swiped = true;
+    choose(selected + ((dx > 0) === arabic ? 1 : -1));
+  });
+  circuit.addEventListener('click', event => {
+    if (swiped && event.detail) event.stopPropagation();
+    swiped = false;
+  }, true);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      graph.classList.toggle('paused', !entry.isIntersecting);
+    }).observe(graph);
+  }
 }
 
-const canvas = document.querySelector('#network-canvas');
-if (canvas?.getContext) {
-  const context = canvas.getContext('2d');
-  let width = 0, height = 0, frame = 0, animation;
-  let visible = true;
-  const cols = 12, rows = 7;
-  function resize() {
-    const bounds = canvas.getBoundingClientRect();
-    width = bounds.width;
-    height = bounds.height;
-    const ratio = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    draw();
+// Touch, trackpads and keyboard scrolling work without script. Add one-card steps for taps.
+function setupRail(rail) {
+  let retry;
+  rail.addEventListener('pointerdown', () => clearTimeout(retry), {passive: true});
+  const tools = document.createElement('div');
+  tools.className = 'rail-controls';
+  const label = rail.classList.contains('clients-grid')
+    ? (arabic ? 'العملاء' : 'Clients') : (arabic ? 'المزايا' : 'Benefits');
+  rail.setAttribute('aria-label', label);
+  rail.setAttribute('role', 'group');
+  rail.tabIndex = 0;
+  for (const step of [-1, 1]) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    const name = step < 0 ? (arabic ? 'السابق' : 'Previous') : (arabic ? 'التالي' : 'Next');
+    control.setAttribute('aria-label', [label, name].join(' · '));
+    control.textContent = (step < 0) !== arabic ? '←' : '→';
+    control.addEventListener('click', () => {
+      const distance = rail.children[1].offsetLeft - rail.children[0].offsetLeft;
+      const from = rail.scrollLeft;
+      const target = from + step * distance;
+      rail.scrollTo({left: target, behavior: reducedMotion.matches ? 'auto' : 'smooth'});
+      // Some WebKit versions drop smooth scrolls while a parent is still settling.
+      // Leave any ongoing movement alone and retry only a completely missed step.
+      clearTimeout(retry);
+      retry = setTimeout(() => {
+        if (rail.scrollLeft === from) rail.scrollLeft = target;
+      }, 320);
+    });
+    tools.append(control);
   }
-  function point(c, r, tick) {
-    return {
-      x: width * (.13 + c * .087) + Math.sin(tick * .00035 + r * .8 + c * .37) * 7,
-      y: height * (.08 + r * .14) + Math.cos(tick * .00042 + c * .47 + r * .3) * 7
-    };
+  rail.after(tools);
+  const [prev, next] = tools.children;
+  function sync() {
+    const total = rail.scrollWidth - rail.clientWidth;
+    const offset = Math.abs(rail.scrollLeft);
+    tools.hidden = total <= 1;
+    prev.disabled = offset < 1;
+    next.disabled = offset >= total - 1;
   }
-  function draw(tick = 0) {
-    if (!width || !height) return;
-    context.clearRect(0, 0, width, height);
-    const nodes = Array.from({ length: rows }, (_, r) =>
-      Array.from({ length: cols }, (_, c) => point(c, r, tick)));
-    context.lineWidth = 1;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const origin = nodes[r][c];
-        [[r, c + 1], [r + 1, c], [r + 1, c + (r % 2 ? 1 : -1)]].forEach(([nr, nc]) => {
-          if (!nodes[nr]?.[nc]) return;
-          const next = nodes[nr][nc];
-          context.strokeStyle = c < 4 ? 'rgba(168,240,195,.055)' : 'rgba(167,243,197,.11)';
-          context.beginPath();context.moveTo(origin.x, origin.y);context.lineTo(next.x, next.y);context.stroke();
-        });
-        if (c > 4 && (c * 7 + r * 11) % 5 === 0) {
-          context.fillStyle = 'rgba(182,251,204,.3)';
-          context.beginPath();context.arc(origin.x, origin.y, 1.5, 0, Math.PI * 2);context.fill();
-        }
-      }
-    }
-    for (let i = 0; i < 9; i++) {
-      const r = (i * 3) % (rows - 1), c = 4 + (i * 5) % (cols - 5);
-      const start = nodes[r][c], end = nodes[r][c + 1];
-      const t = (tick * .00016 + i * .227) % 1;
-      const x = start.x + (end.x - start.x) * t, y = start.y + (end.y - start.y) * t;
-      const glow = context.createRadialGradient(x, y, 0, x, y, 10);
-      glow.addColorStop(0, 'rgba(186,255,209,.7)');
-      glow.addColorStop(1, 'rgba(186,255,209,0)');
-      context.fillStyle = glow;context.beginPath();context.arc(x, y, 10, 0, Math.PI * 2);context.fill();
-      context.fillStyle = '#c6ffdb';context.beginPath();context.arc(x, y, 1.5, 0, Math.PI * 2);context.fill();
-    }
-  }
-  function animate(tick) {
-    if (!visible || document.hidden || reducedMotion.matches) return;
-    if (++frame % 2 === 0) draw(tick);
-    animation = requestAnimationFrame(animate);
-  }
-  new ResizeObserver(resize).observe(canvas);
-  new IntersectionObserver(entries => {
-    visible = entries[0].isIntersecting;
-    if (visible && !reducedMotion.matches) {
-      cancelAnimationFrame(animation);
-      animation = requestAnimationFrame(animate);
-    } else cancelAnimationFrame(animation);
-  }).observe(canvas);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && visible && !reducedMotion.matches) animation = requestAnimationFrame(animate);
-  });
-  reducedMotion.addEventListener('change', () => {
-    cancelAnimationFrame(animation);
-    draw();
-    if (!reducedMotion.matches && visible) animation = requestAnimationFrame(animate);
-  });
+  rail.addEventListener('scroll', sync, {passive: true});
+  if ('ResizeObserver' in window) new ResizeObserver(sync).observe(rail);
+  else window.addEventListener('resize', sync);
+  sync();
 }
+
+function setupMotion() {
+  if (!('IntersectionObserver' in window) || reducedMotion.matches) return;
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      if (reducedMotion.matches) continue;
+      entry.target.classList.add('is-visible');
+      const counters = entry.target.querySelectorAll('[data-count]');
+      if (!counters.length) continue;
+      const start = performance.now();
+      function draw(time) {
+        const fraction = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (time - start) / 620));
+        for (const el of counters) {
+          const value = String(Math.round(el.dataset.count * (1 - (1 - fraction) ** 2))).padStart(2, '0');
+          if (el.textContent !== value) el.textContent = value;
+        }
+        if (fraction < 1) requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    }
+  }, {rootMargin: '0px 0px 40px'});
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+}
+
+function whatsappLink(text) {
+  const url = new URL(document.querySelector('.wa-inline').href);
+  url.searchParams.set('text', text);
+  return url.href;
+}
+
+function setupConsultation(form) {
+  const service = form.elements.service;
+  const requested = new URLSearchParams(location.search).get('service');
+  if (requested && Array.from(service.options).some(o => o.getAttribute('value') === requested)) {
+    service.value = requested;
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const fields = Array.from(form.querySelectorAll('input, select, textarea'));
+    const message = fields.map(field => {
+      const text = field === service ? service.selectedOptions[0].textContent : field.value.trim();
+      return field.labels[0].textContent + ': ' + text;
+    });
+    const greeting = arabic ? 'مرحباً واو تيك، أرغب في استشارة مجانية.' : 'Hello WowTech, I would like a free consultation.';
+    const url = whatsappLink(greeting + '\n\n' + message.join('\n'));
+    const fallback = document.createElement('a');
+    fallback.href = url;
+    fallback.rel = 'noreferrer noopener';
+    fallback.textContent = arabic ? 'إذا لم يفتح واتساب، اضغط هنا للمتابعة.' : 'If WhatsApp did not open, continue here.';
+    document.querySelector('#form-note').replaceChildren(fallback);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  });
+  form.addEventListener('input', () => { document.querySelector('#form-note').textContent = ''; });
+  form.querySelector('[type="submit"]').disabled = false;
+}
+
+function setupFeedback(form) {
+  const toggle = document.querySelector('.try-quote');
+  const text = document.querySelector('.quote-text');
+  const author = document.querySelector('.quote b');
+  const title = document.querySelector('.quote span');
+  const actions = document.querySelector('.feedback-actions');
+  const share = actions.querySelector('a');
+  const initial = {title: title.textContent, text: text.textContent, button: toggle.firstChild.data};
+  function edit(open) {
+    form.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    actions.hidden = open || !author.textContent;
+    if (open) form.elements.by.focus();
+    else toggle.focus();
+  }
+  toggle.hidden = false;
+  toggle.addEventListener('click', () => edit(form.hidden));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const by = form.elements.by.value.trim();
+    const feedback = form.elements.review.value.trim();
+    if (!by || !feedback) {
+      const field = by ? form.elements.review : form.elements.by;
+      field.value = '';
+      field.reportValidity();
+      return;
+    }
+    title.textContent = arabic ? 'مسودة رأيك' : 'Your draft';
+    text.textContent = feedback;
+    author.textContent = by;
+    toggle.firstChild.data = arabic ? 'تعديل' : 'Edit';
+    share.href = whatsappLink([arabic ? 'رأيي في واو تيك' : 'Feedback for WowTech', by, feedback].join('\n'));
+    edit(false);
+    share.focus();
+  });
+  document.querySelectorAll('.clear-quote').forEach(btn => btn.addEventListener('click', () => {
+    form.reset();
+    text.textContent = initial.text;
+    title.textContent = initial.title;
+    toggle.firstChild.data = initial.button;
+    author.textContent = '';
+    share.removeAttribute('href');
+    edit(false);
+  }));
+}
+
+const form = document.querySelector('#project-form');
+if (form) setupConsultation(form);
+setupNavigation();
+const graph = document.querySelector('.graph');
+if (graph) setupGraph(graph);
+const feedback = document.querySelector('.quote-editor');
+if (feedback) setupFeedback(feedback);
+document.querySelectorAll('.clients-grid, .benefits-grid').forEach(setupRail);
+setupMotion();
