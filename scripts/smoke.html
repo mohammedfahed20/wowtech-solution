@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>WowTech local checks</title>
+<style>
+  body{margin:0;font:15px monospace}
+  iframe{height:844px;border:0}
+  pre{position:fixed;inset:0;overflow:auto;background:#fff;color:#074335;padding:24px;z-index:2}
+</style>
+<iframe title="Site being tested"></iframe>
+<pre>Run with python3 -m http.server on localhost.</pre>
+<script>
+'use strict';
+// Local browser checks against the static files. No outbound navigation or WhatsApp sends.
+async function run() {
+  const frame = document.querySelector('iframe');
+  const output = document.querySelector('pre');
+  const widths = [320, 375, 390, 430, 768, 801, 900, 1061, 1280, 1536];
+  const services = ['it-support', 'infrastructure', 'software', 'digital-growth'];
+  const pages = ['index', ...services, 'benefits', 'clients', 'integra', 'privacy'];
+  const errors = [];
+  let checks = 0, layouts = 0, current = '';
+  function check(result, label) {
+    ++checks;
+    if (!result) errors.push(current + ' ' + label);
+  }
+  function report(status) {
+    document.title = [status, layouts + ' layouts', checks + ' checks', errors.length + ' errors'].join(' / ');
+    output.textContent = [document.title, current, ...errors.slice(0, 25)].join('\n');
+  }
+  function load(change) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('page load timeout')), 12000);
+      frame.onload = () => {
+        clearTimeout(timer);
+        frame.onload = null;
+        resolve(frame.contentDocument);
+      };
+      change();
+    });
+  }
+  const rect = el => el.getBoundingClientRect();
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    for (const width of widths) {
+      frame.style.width = width + 'px';
+      for (const prefix of ['/', '/ar/']) {
+        const ar = prefix !== '/';
+        for (const page of pages) {
+          const path = prefix + (page === 'index' ? '' : page + '.html');
+          current = width + ' ' + path;
+          report('Testing');
+          const doc = await load(() => { frame.src = path; });
+          const win = frame.contentWindow;
+          const q = s => doc.querySelector(s);
+          const all = s => [...doc.querySelectorAll(s)];
+          const onScreen = el => rect(el).width > 0 && rect(el).left >= -1 && rect(el).right <= width + 1;
+          const still = doc.createElement('style');
+          still.textContent = '*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}';
+          doc.head.append(still);
+          check(win.innerWidth === width, 'width');
+          check(q('html').scrollWidth <= width + 1, 'overflow ' + q('html').scrollWidth);
+          check(doc.documentElement.lang === (ar ? 'ar' : 'en'), 'language');
+          check(q('#year').textContent === String(new Date().getFullYear()), 'app script');
+          check(onScreen(q('.brand')) && onScreen(q('.language-switch')), 'header');
+          check(q('.language-switch a:not([aria-current])').pathname === (ar ? '/' : '/ar/') + path.slice(prefix.length), 'language target');
+          check(q('link[rel=canonical]').href === 'https://wowtech-solutions.com' + path, 'canonical');
+          check(all('h1').length === 1 && q('h1').textContent.length > 3, 'heading');
+          const mobile = width <= 800;
+          const nav = mobile ? '.mobile-nav' : '.desktop-nav';
+          if (mobile) {
+            q('.menu-toggle').click();
+            check(!q(nav).hidden, 'open mobile nav');
+          }
+          check(onScreen(q(nav)), 'nav shown');
+          q(nav + ' summary').click();
+          check(q(nav + ' details').open && onScreen(q(nav + ' details>div')), 'open services');
+          check(all(nav + ' details a').length === 5, 'service links');
+          doc.dispatchEvent(new win.KeyboardEvent('keydown', {key:'Escape'}));
+          check(!q(nav + ' details').open, 'escape services');
+          if (mobile) {
+            doc.dispatchEvent(new win.KeyboardEvent('keydown', {key:'Escape'}));
+            check(q(nav).hidden, 'escape mobile nav');
+          }
+          for (const img of doc.images) {
+            img.loading = 'eager';
+            try {await img.decode();} catch (_) {}
+            check(img.complete && img.naturalWidth > 0, 'image ' + img.src);
+          }
+          if (page === 'index') {
+            check(!q('.hero-actions a[href*="integra"]') && q('.hero-actions a[href="#contact"]'), 'primary action');
+            check(rect(q('.hero-actions')).bottom <= rect(q('.graph')).top + 2 || !mobile, 'hero overlap');
+            for (let i = 0; i < 4; i++) {
+              const n = q('.n' + i);
+              n.click();
+              check(onScreen(n) && n.getAttribute('aria-pressed') === 'true', 'node ' + i);
+              check(q('.graph-select a').pathname === prefix + services[i] + '.html', 'service selection ' + i);
+              check(q('.graph-select b').textContent === n.getAttribute('aria-label'), 'label ' + i);
+            }
+            q('.advance').click();
+            check(q('.graph').dataset.active === '0', 'cycle');
+            const swipe = (from,to) => {
+              for (const [type,x] of [['pointerdown',from],['pointerup',to]]) {
+                q('.circuit').dispatchEvent(new win.PointerEvent(type,{isPrimary:true, pointerId:1,clientX:x,button:0}));
+              }
+            };
+            swipe(220,100);
+            check(q('.graph').dataset.active === (ar ? '3' : '1'), 'swipe left');
+            swipe(100,220);
+            check(q('.graph').dataset.active === '0', 'swipe right');
+            for (const faq of all('.questions details')) {
+              faq.querySelector('summary').click();
+              check(faq.open, 'FAQ');
+              faq.querySelector('summary').click();
+            }
+            q('.try-quote').click();
+            const editor = q('#feedback');
+            editor.elements.by.value = 'Test & Co';
+            editor.elements.review.value = '<example> شكراً & more';
+            editor.querySelector('button').click();
+            check(q('.quote-text').textContent === editor.elements.review.value && !q('.quote-text example'), 'feedback text');
+            check(new URL(q('.feedback-actions a').href).searchParams.get('text').includes(editor.elements.review.value),'feedback encoding');
+            q('.feedback-actions button').click();
+            check(!editor.elements.review.value && q('.feedback-actions').hidden && !q('.feedback-actions a').hasAttribute('href'), 'clear');
+            const form = q('#project-form');
+            let opened = null;
+            win.open = url => { opened = new URL(url); };
+            check(!form.checkValidity() && !q('.form-submit').disabled, 'validation');
+            const values = {name:'QA & Co',email:'qa@example.com',phone:'+1000000000',service:'software',details:'Website + تقنية & SaaS'};
+            for (const [field, val] of Object.entries(values)) form.elements[field].value = val;
+            q('.form-submit').click();
+            check(opened && opened.origin === 'https://wa.me' && opened.pathname === '/971521961007', 'WhatsApp target');
+            check(opened && opened.searchParams.get('text').includes(values.details) && opened.searchParams.get('text').includes(form.elements.service.selectedOptions[0].textContent), 'message encoding');
+            check(q('#form-note a').href === opened.href, 'WhatsApp fallback');
+            check(q('html').scrollWidth <= width + 1, 'interaction overflow');
+          }
+          if (q('.client-integra')) {
+            check(q('.client-integra').nextElementSibling === q('.clients-grid') && rect(q('.client-integra')).bottom <= rect(q('.clients-grid')).top + 1, 'featured row');
+            check(onScreen(q('.read-case')) && q('.read-case').pathname === prefix + 'integra.html', 'case link');
+            check(all('.clients-grid article').length === 3, 'other clients');
+          }
+          for (const img of all('.client-integra img,.case-emblem img,.environment img,.detail-image')) {
+            const b = rect(img), p = rect(img.parentElement);
+            check(onScreen(img) && b.left >= p.left-1 && b.right <= p.right+1 && b.top >= p.top-1 && b.bottom <= p.bottom+1, 'image bounds ' + img.alt);
+          }
+          for (const grid of all('.benefits-grid,.clients-grid')) {
+            const tools = grid.nextElementSibling;
+            check(tools.hidden === (grid.scrollWidth <= grid.clientWidth+1), 'rail visibility');
+            if (mobile) check(!tools.hidden && tools.firstElementChild.disabled && !tools.lastElementChild.disabled, 'rail controls');
+            if (width === 390 && page === 'index') {
+              grid.scrollIntoView({block:'center',behavior:'instant'});
+              await wait(75);
+              tools.lastElementChild.click();
+              await wait(650);
+              check(Math.abs(grid.scrollLeft) > 5 && !tools.firstElementChild.disabled, 'next card ' + grid.className + ' offset ' + grid.scrollLeft + ' step ' + (grid.children[1].offsetLeft - grid.children[0].offsetLeft) + ' disabled ' + tools.firstElementChild.disabled);
+              tools.firstElementChild.click();
+              await wait(650);
+              check(Math.abs(grid.scrollLeft) < 1, 'previous card ' + grid.className + ' offset ' + grid.scrollLeft);
+            }
+          }
+          layouts++;
+        }
+      }
+    }
+    for (const lang of ['/', '/ar/']) {
+      for (const service of [...services, 'integra']) {
+        current = 'Booking ' + lang + service;
+        let doc = await load(() => { frame.src = lang + service + '.html'; });
+        doc = await load(() => doc.querySelector('.pitch a').click());
+        const expected = service === 'integra' ? 'software' : service;
+        check(doc.location.hash === '#contact' && doc.querySelector('#project-service').value === expected, 'preselected');
+        doc = await load(() => doc.querySelector('.language-switch a:not([aria-current])').click());
+        check(doc.location.hash === '#contact' && doc.querySelector('#project-service').value === expected && doc.documentElement.lang === (lang === '/' ? 'ar' : 'en'), 'change language');
+      }
+    }
+    current = 'All pages tested';
+    report(errors.length ? 'FAIL' : 'PASS');
+  } catch (error) {
+    errors.push(current + ' ' + error.message + ' ' + error.stack);
+    report('STOPPED');
+  }
+}
+if (['127.0.0.1', 'localhost'].includes(location.hostname)) run();
+</script>
+</html>
