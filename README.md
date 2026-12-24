@@ -144,7 +144,7 @@ Before publishing, confirm these details are still correct. To change the WhatsA
 
 - This is a front-end-only static website. It does not include a database, customer login, admin dashboard, server-side form processing, or an order-management system.
 - The contact form prepares a WhatsApp message with the visitor’s project details. Enquiries are not stored on the server.
-- GSAP, ScrollTrigger, SplitText, and Lenis load from a CDN for the headline, reveal animations, and smooth scrolling. Horizontal client/benefit carousels keep native scrolling. If the CDN is unavailable, the page stays usable and falls back to native scrolling and the existing reveal behavior.
+- CSS animations respect reduced motion. Native horizontal scrolling and mobile navigation do not require JS. The local app.js adds arrow controls and prepares WhatsApp enquiries.
 - The previous ChatGPT-hosted preview is separate from this source package. Publishing these files and connecting a domain must be completed through your hosting provider and domain DNS settings.
 
 ## 8. Search engine setup (SEO)

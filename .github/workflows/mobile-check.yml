@@ -1,0 +1,75 @@
+name: Mobile site checks
+on:
+  push:
+    branches: [wowtech/iphone-integra-seo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check SEO and translations
+        run: python3 scripts/build.py
+      - name: Check the deployment image
+        run: |
+          docker build -t wowtech-check .
+          docker run -d --name wowtech-check -p 127.0.0.1:8080:80 wowtech-check
+          if ! curl --retry 6 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8080/ -o /dev/null; then
+            docker logs wowtech-check
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:8080/site.webmanifest | python3 -m json.tool > /dev/null
+          curl -fsS http://127.0.0.1:8080/sitemap.xml | grep -q 'hreflang="ar"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/not-a-page)" = 404
+      - name: Check touch navigation in mobile WebKit and Chromium
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps webkit chromium
+          node scripts/mobile-check.cjs
+  safari:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the bilingual smoke test in iOS Simulator Safari
+        run: |
+          # Favor a small iPhone on the oldest installed runtime for compatibility.
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          phone=$(python3 - "$RUNNER_TEMP/devices.json" <<'PY'
+          import json, sys
+
+          with open(sys.argv[1]) as source:
+              devices = json.load(source)["devices"]
+          phones = [
+              (tuple(map(int, runtime.split("iOS-")[-1].split("-"))), device["name"], device["udid"])
+              for runtime, group in devices.items() if "iOS-" in runtime
+              for device in group if device["name"].startswith("iPhone")
+          ]
+          version, name, udid = min(phones, key=lambda p: (p[0], "SE" not in p[1], p[1]))
+          print(version, name, file=sys.stderr)
+          print(udid)
+          PY
+          )
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone"
+          python3 -u -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"; cat "$RUNNER_TEMP/preview.log"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8765/ -o /dev/null
+          for attempt in {1..5}; do
+            if xcrun simctl openurl "$phone" http://127.0.0.1:8765/scripts/ios-check.html; then break; fi
+            sleep 5
+          done
+          for i in {1..90}; do
+            if grep -q 'GET /?ios-check=PASS' "$RUNNER_TEMP/preview.log"; then exit 0; fi
+            if grep -q 'GET /?ios-check=FAIL' "$RUNNER_TEMP/preview.log"; then exit 1; fi
+            sleep 2
+          done
+          exit 1
