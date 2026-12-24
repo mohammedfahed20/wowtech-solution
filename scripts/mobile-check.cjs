@@ -54,6 +54,19 @@ async function test(engine) {
             await page.locator('.mobile-nav').waitFor({state:'hidden'});
             for (const rail of await page.locator('.benefits-grid,.clients-grid').all()) {
               const id = await rail.getAttribute('id');
+              if (id === 'clients-rail') {
+                const first = rail.locator(':scope > :first-child');
+                assert.equal(await first.getAttribute('href'), 'https://www.integraab.com/en/');
+                assert.equal(await first.locator('h3').innerText(), 'Integra Management AB');
+                await rail.scrollIntoViewIfNeeded();
+                const visible = await first.locator('img').evaluate(async img => {
+                  await img.decode();
+                  const box = img.getBoundingClientRect();
+                  return img.naturalWidth === 360 && box.width > 0 && box.height > 0 &&
+                    box.left >= 0 && box.right <= innerWidth;
+                });
+                assert.ok(visible, 'Integra logo should be visible without a horizontal swipe');
+              }
               const buttons = page.locator('button[aria-controls="' + id + '"]');
               const pos = () => rail.evaluate(el => Math.abs(el.scrollLeft));
               const max = await rail.evaluate(el => el.scrollWidth - el.clientWidth);
@@ -92,12 +105,6 @@ async function test(engine) {
                 assert.ok(await pos() < moved);
                 await session.detach();
               }
-            }
-            if (path !== 'benefits.html') {
-              const card = page.locator('.client-featured');
-              await card.scrollIntoViewIfNeeded();
-              assert.equal(await card.getAttribute('href'), 'https://www.integraab.com/en/');
-              await card.locator('img').evaluate(img => img.decode());
             }
             if (!path) {
               await page.locator('.panel-cta').tap();
