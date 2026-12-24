@@ -65,6 +65,7 @@ EN_OG_ALT = "WowTech Solution - IT solutions for businesses in Dubai"
 
 # Text that is intentionally left untranslated (brand names, numbers, domains).
 KEEP_LATIN = {
+    "Integra Management AB", "integraab.com",
     "TECH SOLUTION", "WOW", "WowTech Solution.", "Alsanad ZA", "ISAAL GROUP", "Claquet Finance",
     "alsanadza.com", "isaalgroup.com", "claquetfinance.com", "@wowtech.solutions", "EN",
 }

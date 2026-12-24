@@ -319,6 +319,16 @@ html.intro-seen .site-intro{display:none}
 .client-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid #e5ece6;border-radius:20px;background:#fff;box-shadow:0 8px 28px rgba(15,74,45,.025)}
 .client-visual{display:grid;place-items:center;height:155px;overflow:hidden;background:#f9fbf9;border-bottom:1px solid #e9eee9}
 .client-visual img{display:block;max-width:100%;object-fit:contain}
+.client-visual-integra{background:#fff}
+.client-visual-integra img{width:auto;height:124px}
+.client-integra .client-link{margin-top:auto}
+@media(min-width:901px){
+  .client-integra{grid-column:1/-1;display:grid;grid-template-columns:1fr 2fr}
+  .client-visual-integra{height:auto;min-height:228px;border-bottom:0;border-inline-end:1px solid #e9eee9}
+  .client-visual-integra img{height:162px}
+  .client-integra .client-content{padding:28px clamp(28px,4vw,54px)}
+  .client-integra h3{font-size:clamp(26px,2.3vw,32px)}
+}
 .client-visual-alsanad{background:#fff}.client-visual-alsanad img{width:140px;height:140px}
 .client-visual-isaal{background:#640811;border-bottom-color:#640811}.client-visual-isaal img{width:min(84%,280px);height:auto;max-width:84%}
 .client-visual-claquet{background:#f8fbfe}.client-visual-claquet img{width:min(82%,270px);height:auto;max-height:110px}
