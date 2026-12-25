@@ -38,7 +38,7 @@ SITE = "https://wowtech-solutions.com"          # no trailing slash. Change if t
 BRAND = "WowTech Solution"
 BRAND_ALT = ["WowTech", "واو تيك سوليشن"]
 PHONE = "+971521961007"
-INSTAGRAM = "https://www.instagram.com/wowtech.solutions/"
+INSTAGRAM = "https://www.instagram.com/wowtech.solution/"
 OG_IMAGE = f"{SITE}/og-image.png"                # 1200x630
 LOGO = f"{SITE}/icon-512.png"                    # square logo for search engines
 
@@ -76,7 +76,7 @@ KEEP_LATIN = {
     "Integra Management AB", "integraab.com",
     "Power BI", "Microsoft 365", "Oracle Primavera P6",
     "TECH SOLUTION", "WOW", "WowTech Solution.", "Alsanad ZA", "ISAAL GROUP", "Claquet Finance",
-    "alsanadza.com", "isaalgroup.com", "claquetfinance.com", "@wowtech.solutions", "EN",
+    "alsanadza.com", "isaalgroup.com", "claquetfinance.com", "@wowtech.solution", "EN",
 }
 
 # ----------------------------------------------------------------- helpers --
