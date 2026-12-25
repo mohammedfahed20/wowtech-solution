@@ -136,7 +136,7 @@ The project form opens WhatsApp with the visitor's details; it does not save enq
 ## 5. Business contact links currently in the website
 
 - Phone / WhatsApp: `+971 52 196 1007`
-- Instagram: `https://www.instagram.com/wowtech.solutions`
+- Instagram: `https://www.instagram.com/wowtech.solution/`
 
 Before publishing, confirm these details are still correct. To change the WhatsApp number, update the international-format number (digits only, without `+` or spaces) wherever it appears in `index.html`, `benefits.html`, `clients.html`, `app.js`, and `scripts/build.py` (it is used for the Arabic WhatsApp links and the search-engine business data), then run the build again. Also update the visible phone number in the relevant page content. To change Instagram, update the account URL in the homepage footer and `scripts/build.py`.
 
